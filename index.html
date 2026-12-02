@@ -162,6 +162,12 @@ h4{margin:0 0 10px;font-size:16px}
 .rcard details summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
 .rcard ol{padding-left:20px;margin:6px 0 0}.rcard li{margin-bottom:4px}
 .rcard .btn{min-height:40px;padding:8px 14px;font-size:14px;align-self:flex-start}
+.pick{border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px;min-height:40px;background:var(--panel);border:2px solid light-dark(#C0E0FF,#2E3F7A);align-self:flex-start}
+.pick.on{background:var(--sun);color:var(--sunInk);border-color:var(--sun)}
+.rcard.on{outline:2px solid var(--sun)}
+.plan{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:16px}
+.plan b{font-size:18px}.plan .grow{flex:1 1 220px;min-width:0}
+.plan .names{color:var(--muted);font-size:14px}
 .ai{border:2px dashed light-dark(#C0E0FF,#2E3F7A);background:transparent}
 /* sport */
 .week7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:420px}
@@ -244,7 +250,8 @@ h4{margin:0 0 10px;font-size:16px}
         <form class="add addg" id="pAdd" style="background:var(--panel)"><input type="text" name="n" placeholder="Ex. thon, courgette, yaourt" required><span></span><button class="btn sun">Ajouter</button></form>
         <label class="chk" style="margin-top:10px"><input type="checkbox" id="useList"> Compter les produits de ma liste de courses</label>
       </div>
-      <div class="filters" id="rFlt"><button data-t="all" class="on">Toutes</button><button data-t="repas">Repas</button><button data-t="matin">Petit-déj</button><button data-t="snack">Grignotage</button><button data-t="mine">Mes recettes</button></div>
+      <div class="sess plan" id="plan"></div>
+      <div class="filters" id="rFlt"><button data-t="all" class="on">Toutes</button><button data-t="week">Ma semaine</button><button data-t="repas">Repas</button><button data-t="matin">Petit-déj</button><button data-t="snack">Grignotage</button><button data-t="mine">Mes recettes</button></div>
       <div class="rgrid" id="rList"></div>
     </section>
 
@@ -437,7 +444,7 @@ function renderGroc(){
   const b=$('#gBar');b.style.width=Math.min(100,g.budget?tot/g.budget*100:0)+'%';b.className=left<0?'over':'';
   $('#gLeft').textContent=left>=0?`Il te reste ${eur(left)}`:`${eur(-left)} au-dessus du budget`;
   if(document.activeElement!==$('#gBudget'))$('#gBudget').value=g.budget;
-  $('#gList').innerHTML=g.items.length?g.items.map(i=>`<div class="row ${i.done?'done':''}" data-g="${i.id}"><input type="checkbox" data-k="done" ${i.done?'checked':''} aria-label="Acheté"><input type="text" data-k="n" value="${esc(i.n)}" aria-label="Produit"><input type="number" data-k="p" value="${esc(i.p)}" step="0.01" min="0" aria-label="Prix"><button class="del" data-del="g" aria-label="Supprimer">×</button></div>`).join('')
+  $('#gList').innerHTML=g.items.length?g.items.map(i=>`<div class="row ${i.done?'done':''}" data-g="${i.id}" title="${i.from&&i.from.length?esc('Pour : '+i.from.map(id=>(allRecipes().find(r=>r.id===id)||{}).n).filter(Boolean).join(', ')):''}"><input type="checkbox" data-k="done" ${i.done?'checked':''} aria-label="Acheté"><input type="text" data-k="n" value="${esc(i.n)}" aria-label="Produit"><input type="number" data-k="p" value="${esc(i.p)}" step="0.01" min="0" aria-label="Prix"><button class="del" data-del="g" aria-label="Supprimer">×</button></div>`).join('')
     :'<p class="hint">Liste vide.</p>';
 }
 
@@ -557,13 +564,17 @@ $('#bNext').onclick=()=>{bMonth=new Date(bMonth.getFullYear(),bMonth.getMonth()+
 /* ---------- recettes ---------- */
 const norm=v=>String(v||'').toLowerCase().replace(/œ/g,'oe').normalize('NFD').replace(/[̀-ͯ]/g,'');
 const rx=k=>{try{return new RegExp(k)}catch(e){return /$^/}};
-const I={lent:['Lentilles','lentille'],har:['Haricots rouges','haricot'],tom:['Tomates concassées','tomate'],oig:['Oignon','oignon'],ail:['Ail','\\bail\\b'],riz:['Riz','\\briz\\b'],
- pc:['Pois chiches','pois chiche'],epi:['Épinards','epinard'],pdt:['Pommes de terre','pommes? de terre|patate'],coco:['Lait de coco','coco'],cour:['Courge','courge|potiron|butternut'],
- car:['Carottes','carotte'],poi:['Poireaux','poireau'],oeuf:['Œufs','oeuf'],lait:['Lait','\\blait\\b(?! de coco)'],from:['Fromage','fromage|emmental|comte|gruyere|mozza|feta'],
- pat:['Pâtes','\\bpates?\\b'],avo:['Flocons d\'avoine','avoine|flocon'],ban:['Banane','banane'],pom:['Pomme','\\bpommes?\\b(?! de terre)'],pain:['Pain','\\bpain\\b'],
- yaou:['Yaourt','yaourt'],thon:['Thon','thon']};
+const I={lent:['Lentilles','lentille',1.3],har:['Haricots rouges','haricot(?!s? verts?)',0.8],tom:['Tomates concassées','tomate',0.6],oig:['Oignons','oignon',1.2],ail:['Ail','\\bail\\b',0.7],riz:['Riz','\\briz\\b',1.5],
+ pc:['Pois chiches','pois chiche',0.7],epi:['Épinards surgelés','epinard',1.3],pdt:['Pommes de terre','pommes? de terre|patate',2.5],coco:['Lait de coco','coco',1],cour:['Courge','courge|potiron|butternut',2],
+ car:['Carottes','carotte',1],poi:['Poireaux','poireau',1.5],oeuf:['Œufs x12','oeuf',3],lait:['Lait','\\blait\\b(?! de coco)',1],from:['Fromage','fromage|emmental|comte|gruyere|mozza|feta',2],
+ pat:['Pâtes','\\bpates?\\b',1],avo:['Flocons d\'avoine','avoine|flocon',1.5],ban:['Bananes','banane',1.8],pom:['Pommes','\\bpommes?\\b(?! de terre)',2.5],pain:['Pain','\\bpain\\b',1.2],
+ yaou:['Yaourts nature','yaourt',1.5],thon:['Thon','thon',1.5],courg:['Courgettes','courgette',1.5],poiv:['Poivrons','poivron',1.5],champ:['Champignons','champignon',1.5],
+ sem:['Semoule','semoule|couscous',1.2],boul:['Boulgour','boulgour',1.5],far:['Farine','farine',0.8],creme:['Crème fraîche','creme',1],chou:['Chou','\\bchou\\b',1.2],
+ bro:['Brocolis surgelés','brocoli',1.5],ppois:['Petits pois surgelés','petits? pois',1.3],hv:['Haricots verts surgelés','haricots? verts?',1.5],mais:['Maïs','\\bmais\\b',0.9],
+ wrap:['Wraps (tortillas)','wrap|tortilla',1.5],citr:['Citron','citron',0.5],sard:['Sardines','sardine',1.2],jamb:['Jambon','jambon',2],lard:['Lardons','lardon',1.8],
+ poul:['Filets de poulet','poulet',4],cacah:['Beurre de cacahuète','cacahuete',2],frr:['Fruits rouges surgelés','fruits? rouges',2],conc:['Concombre','concombre',0.9]};
 const B=l=>[l,'',true];
-const g=(k,q)=>[I[k][0]+(q?' ('+q+')':''),I[k][1]];
+const g=(k,q)=>[I[k][0].replace(/ x12| surgelés?| \(.*\)/,'')+(q?' ('+q+')':''),I[k][1],false,k];
 const RECIPES=[
  {id:'r1',n:'Chili lentilles et haricots rouges',t:'repas',time:'45 min',por:'4 portions',ing:[g('lent','200 g'),g('har','1 boîte'),g('tom','2 boîtes'),g('oig'),g('ail'),g('riz'),B('Cumin, paprika, sel')],
   steps:['Fais revenir l\'oignon et l\'ail émincés 5 min dans un peu d\'huile.','Ajoute les épices, les tomates, les lentilles rincées et 40 cl d\'eau.','Laisse mijoter 25 min, puis ajoute les haricots égouttés 5 min.','Sers avec du riz. Se garde 4 jours au frigo ou se congèle.']},
@@ -598,7 +609,71 @@ const RECIPES=[
  {id:'r16',n:'Œufs durs et pomme',t:'snack',time:'10 min',por:'1 en-cas',ing:[g('oeuf','2'),g('pom','1')],
   steps:['Fais cuire plusieurs œufs durs d\'un coup (9 min) le dimanche : ils se gardent 5 jours au frigo.','Emporte-les avec une pomme pour le midi.']},
  {id:'r17',n:'Salade de pâtes au thon',t:'snack',time:'15 min',por:'2 boîtes',ing:[g('pat','150 g'),g('thon','1 boîte'),g('tom','ou tomates fraîches'),g('from'),B('Huile, vinaigre')],
-  steps:['Cuis les pâtes et laisse-les refroidir.','Mélange avec le thon, les tomates et le fromage en dés.','Assaisonne. Se transporte bien pour le midi.']}
+  steps:['Cuis les pâtes et laisse-les refroidir.','Mélange avec le thon, les tomates et le fromage en dés.','Assaisonne. Se transporte bien pour le midi.']},
+ {id:'r18',n:'Couscous de légumes et pois chiches',t:'repas',time:'35 min',por:'4 portions',ing:[g('sem','250 g'),g('pc','1 boîte'),g('car','2'),g('courg','1'),g('oig'),g('tom','1 boîte'),B('Ras el hanout ou cumin')],
+  steps:['Fais revenir l\'oignon, ajoute carottes et courgette en morceaux, les épices et les tomates.','Ajoute 30 cl d\'eau et les pois chiches, laisse mijoter 20 min.','Verse le même volume d\'eau bouillante que de semoule, couvre 5 min et égraine.']},
+ {id:'r19',n:'Ratatouille express et riz',t:'repas',time:'40 min',por:'4 portions',ing:[g('courg','2'),g('poiv','2'),g('tom','1 boîte'),g('oig'),g('ail'),g('riz'),B('Herbes de Provence')],
+  steps:['Coupe tous les légumes en dés.','Fais revenir oignon et poivrons 5 min, ajoute courgettes, ail et tomates.','Laisse mijoter 25 min. Sers avec du riz. Encore meilleure le lendemain.']},
+ {id:'r20',n:'Pâtes aux champignons à la crème',t:'repas',time:'20 min',por:'2 portions',ing:[g('pat','200 g'),g('champ','250 g'),g('creme','10 cl'),g('oig'),g('from')],
+  steps:['Fais revenir oignon et champignons émincés 8 min.','Ajoute la crème, sale, poivre.','Mélange avec les pâtes cuites et le fromage.']},
+ {id:'r21',n:'Soupe de lentilles corail et carottes',t:'repas',time:'30 min',por:'4 bols',ing:[g('lent','corail, 150 g'),g('car','3'),g('oig'),g('tom','1 boîte'),B('Cumin, sel')],
+  steps:['Fais revenir l\'oignon avec le cumin.','Ajoute carottes en rondelles, lentilles, tomates et 1 L d\'eau.','Laisse cuire 20 min et mixe.']},
+ {id:'r22',n:'Riz cantonais',t:'repas',time:'20 min',por:'3 portions',ing:[g('riz','cuit, 3 bols'),g('oeuf','3'),g('jamb','2 tranches'),g('ppois','150 g'),g('oig'),B('Sauce soja')],
+  steps:['Fais une omelette fine, coupe-la en lanières.','Fais revenir oignon et petits pois, ajoute le riz et le jambon en dés.','Ajoute l\'omelette et la sauce soja.']},
+ {id:'r23',n:'Pâtes au thon et à la tomate',t:'repas',time:'20 min',por:'3 portions',ing:[g('pat','300 g'),g('thon','1 boîte'),g('tom','1 boîte'),g('oig'),g('ail'),B('Herbes')],
+  steps:['Fais revenir oignon et ail, ajoute les tomates 10 min.','Ajoute le thon émietté.','Mélange avec les pâtes cuites.']},
+ {id:'r24',n:'Hachis parmentier végé aux lentilles',t:'repas',time:'50 min',por:'4 parts',ing:[g('pdt','800 g'),g('lent','200 g'),g('car','2'),g('oig'),g('lait','15 cl'),g('from','50 g')],
+  steps:['Cuis les lentilles 20 min avec carottes et oignon en dés.','Fais une purée avec les pommes de terre cuites et le lait.','Lentilles en bas, purée dessus, fromage, 20 min au four à 200 °C.']},
+ {id:'r25',n:'Gratin de pâtes aux brocolis',t:'repas',time:'35 min',por:'4 parts',ing:[g('pat','300 g'),g('bro','300 g'),g('lait','40 cl'),g('far','2 c. à soupe'),g('from','80 g'),B('Beurre ou huile, sel')],
+  steps:['Cuis pâtes et brocolis ensemble.','Fais une béchamel : farine + un peu de beurre, puis le lait en remuant jusqu\'à épaississement.','Mélange, mets dans un plat, fromage dessus, 15 min au four à 200 °C.']},
+ {id:'r26',n:'Minestrone',t:'repas',time:'35 min',por:'4 bols',ing:[g('pat','petites, 100 g'),g('har','1 boîte'),g('car','2'),g('courg','1'),g('tom','1 boîte'),g('oig')],
+  steps:['Fais revenir l\'oignon, ajoute les légumes en dés et les tomates.','Ajoute 1 L d\'eau, laisse cuire 15 min.','Ajoute pâtes et haricots, 10 min de plus.']},
+ {id:'r27',n:'Curry de légumes et riz',t:'repas',time:'35 min',por:'4 portions',ing:[g('coco','1 boîte'),g('car','2'),g('bro','200 g'),g('pdt','2'),g('oig'),g('riz'),B('Curry')],
+  steps:['Fais revenir oignon et curry.','Ajoute les légumes en morceaux et le lait de coco.','Laisse mijoter 20 min. Sers avec du riz.']},
+ {id:'r28',n:'Burritos aux haricots rouges',t:'repas',time:'20 min',por:'4 wraps',ing:[g('wrap','4'),g('har','1 boîte'),g('riz','cuit'),g('tom','1 boîte'),g('mais','1 boîte'),g('from'),B('Cumin, paprika')],
+  steps:['Fais chauffer haricots, maïs et tomates avec les épices 10 min.','Garnis les wraps avec le riz, la préparation et le fromage.','Roule et passe 2 min à la poêle.']},
+ {id:'r29',n:'Omelette aux champignons',t:'repas',time:'15 min',por:'1 portion',ing:[g('oeuf','3'),g('champ','100 g'),g('from')],
+  steps:['Fais revenir les champignons 5 min.','Verse les œufs battus, ajoute le fromage, plie quand c\'est pris.']},
+ {id:'r30',n:'Boulgour aux légumes rôtis',t:'repas',time:'40 min',por:'4 portions',ing:[g('boul','250 g'),g('courg','1'),g('poiv','1'),g('oig'),g('pc','1 boîte'),B('Huile, cumin')],
+  steps:['Coupe les légumes, mélange avec les pois chiches, l\'huile et le cumin.','Rôtis 30 min au four à 200 °C.','Cuis le boulgour 12 min et mélange le tout.']},
+ {id:'r31',n:'Galettes de pommes de terre',t:'repas',time:'25 min',por:'8 galettes',ing:[g('pdt','4'),g('oeuf','1'),g('oig'),g('far','2 c. à soupe'),B('Huile, sel')],
+  steps:['Râpe les pommes de terre et l\'oignon, presse pour enlever l\'eau.','Mélange avec l\'œuf et la farine.','Fais dorer des petits tas 4 min de chaque côté.']},
+ {id:'r32',n:'Velouté poireaux et pommes de terre',t:'repas',time:'30 min',por:'4 bols',ing:[g('poi','2'),g('pdt','3'),g('lait','10 cl'),B('Sel, poivre')],
+  steps:['Fais revenir les poireaux émincés 5 min.','Ajoute les pommes de terre et 1 L d\'eau, 20 min.','Mixe avec le lait.']},
+ {id:'r33',n:'Pâtes carbonara',t:'repas',time:'20 min',por:'2 portions',ing:[g('pat','200 g'),g('lard','100 g'),g('oeuf','2'),g('from','40 g'),B('Poivre')],
+  steps:['Fais dorer les lardons.','Mélange œufs et fromage.','Hors du feu, mélange les pâtes chaudes, les lardons et les œufs.']},
+ {id:'r34',n:'Lentilles aux carottes',t:'repas',time:'35 min',por:'4 portions',ing:[g('lent','300 g'),g('car','3'),g('oig'),B('Thym, laurier, moutarde')],
+  steps:['Mets lentilles, carottes en rondelles et oignon dans une casserole d\'eau froide.','Laisse cuire 25 min avec thym et laurier.','Égoutte et assaisonne avec un peu de moutarde.']},
+ {id:'r35',n:'Poulet basquaise',t:'repas',time:'40 min',por:'4 portions',ing:[g('poul','2'),g('poiv','3'),g('tom','1 boîte'),g('oig'),g('riz'),B('Paprika')],
+  steps:['Fais dorer le poulet en morceaux, réserve.','Fais revenir oignon et poivrons, ajoute tomates et paprika.','Remets le poulet 20 min. Sers avec du riz.']},
+ {id:'r36',n:'Quesadillas fromage et haricots',t:'repas',time:'15 min',por:'2 portions',ing:[g('wrap','4'),g('har','1/2 boîte'),g('mais','1/2 boîte'),g('from','80 g')],
+  steps:['Écrase grossièrement les haricots.','Étale sur un wrap avec maïs et fromage, couvre d\'un 2e wrap.','Fais dorer 3 min de chaque côté et coupe en parts.']},
+ {id:'r37',n:'Chou sauté aux œufs',t:'repas',time:'20 min',por:'2 portions',ing:[g('chou','1/4'),g('oeuf','3'),g('riz'),g('oig'),B('Sauce soja')],
+  steps:['Émince finement le chou et l\'oignon, fais-les sauter 8 min.','Ajoute les œufs battus et la sauce soja.','Sers avec du riz.']},
+ {id:'r38',n:'Pizzas sur pain',t:'repas',time:'15 min',por:'4 tartines',ing:[g('pain','4 tranches'),g('tom','1/2 boîte'),g('from','80 g'),g('champ','100 g'),B('Origan')],
+  steps:['Étale la tomate sur le pain.','Ajoute champignons émincés et fromage.','10 min au four à 200 °C.']},
+ {id:'r39',n:'Bowl yaourt et fruits rouges',t:'matin',time:'5 min',por:'1 bol',ing:[g('yaou','2'),g('frr','une poignée'),g('ban','1'),g('avo','30 g')],
+  steps:['Mets le yaourt dans un bol.','Ajoute fruits rouges décongelés, banane et flocons.']},
+ {id:'r40',n:'Pain perdu',t:'matin',time:'10 min',por:'4 tranches',ing:[g('pain','rassis, 4 tranches'),g('oeuf','2'),g('lait','15 cl'),B('Sucre, cannelle')],
+  steps:['Bats œufs, lait, sucre et cannelle.','Trempe le pain et fais-le dorer à la poêle.']},
+ {id:'r41',n:'Yaourt, flocons et pomme',t:'matin',time:'3 min',por:'1 bol',ing:[g('yaou','1'),g('avo','30 g'),g('pom','1')],
+  steps:['Mélange le yaourt et les flocons.','Ajoute la pomme en dés.']},
+ {id:'r42',n:'Tartines cacahuète et banane',t:'matin',time:'3 min',por:'2 tartines',ing:[g('pain','2 tranches'),g('cacah'),g('ban','1')],
+  steps:['Étale le beurre de cacahuète.','Ajoute la banane en rondelles.']},
+ {id:'r43',n:'Crêpes',t:'matin',time:'25 min',por:'10 crêpes',ing:[g('far','250 g'),g('oeuf','3'),g('lait','50 cl'),B('Sucre, pincée de sel')],
+  steps:['Mélange farine et œufs, ajoute le lait petit à petit.','Laisse reposer si tu as le temps.','Fais cuire à la poêle chaude. Elles se congèlent bien.']},
+ {id:'r44',n:'Muffins salés courgette et fromage',t:'snack',time:'35 min',por:'8 muffins',ing:[g('courg','1'),g('oeuf','2'),g('far','150 g'),g('from','80 g'),g('lait','10 cl'),B('Levure chimique, sel')],
+  steps:['Râpe la courgette et presse-la.','Mélange tous les ingrédients.','Remplis des moules et cuis 20 min à 180 °C.']},
+ {id:'r45',n:'Wrap thon et fromage',t:'snack',time:'5 min',por:'1 wrap',ing:[g('wrap','1'),g('thon','1/2 boîte'),g('from')],
+  steps:['Étale le thon et le fromage sur le wrap.','Roule bien serré. Se transporte facilement.']},
+ {id:'r46',n:'Cookies avoine et banane',t:'snack',time:'20 min',por:'10 cookies',ing:[g('ban','2'),g('avo','100 g'),B('Pépites de chocolat (option)')],
+  steps:['Écrase les bananes et mélange avec les flocons.','Forme des petits tas sur une plaque.','15 min au four à 180 °C.']},
+ {id:'r47',n:'Salade de lentilles',t:'snack',time:'25 min',por:'3 boîtes',ing:[g('lent','200 g'),g('car','2'),g('oig','rouge'),B('Huile, vinaigre, moutarde')],
+  steps:['Cuis les lentilles 20 min et laisse refroidir.','Ajoute carottes râpées et oignon émincé.','Assaisonne avec une vinaigrette.']},
+ {id:'r48',n:'Rillettes de sardines',t:'snack',time:'5 min',por:'3 tartines',ing:[g('sard','1 boîte'),g('citr','1/2'),g('pain'),B('Poivre')],
+  steps:['Écrase les sardines égouttées avec le jus de citron.','Étale sur du pain.']},
+ {id:'r49',n:'Bâtonnets concombre et carotte',t:'snack',time:'5 min',por:'1 boîte',ing:[g('conc','1/2'),g('car','2'),g('yaou','pour la sauce'),B('Sel, herbes')],
+  steps:['Coupe les légumes en bâtonnets.','Mélange le yaourt avec sel et herbes pour tremper.']}
 ];
 const TL={repas:'Repas',matin:'Petit-déj',snack:'Grignotage'};
 let rFilter='all',aiRes=[];
@@ -611,19 +686,49 @@ function pantryList(){
 function score(r,P){const need=r.ing.filter(x=>!x[2]);const have=need.filter(x=>P.some(p=>rx(x[1]).test(p)));return{have,need,miss:need.filter(x=>!have.includes(x))}}
 function recipeCard(r,P,opts={}){
   const sc=score(r,P),pct=sc.need.length?Math.round(sc.have.length/sc.need.length*100):0;
-  return `<article class="rcard"><div class="rmeta"><span>${esc(TL[r.t]||'Repas')} · ${esc(r.time||'')}${r.por?' · '+esc(r.por):''}</span><b>${sc.have.length}/${sc.need.length}</b></div>
+  const on=(S.planned||[]).includes(r.id);
+  return `<article class="rcard ${on&&!opts.ai?'on':''}">${opts.ai?'':`<button class="pick ${on?'on':''}" data-pick="${esc(r.id)}" aria-pressed="${on}">${on?'✓ Cette semaine':'+ Cette semaine'}</button>`}<div class="rmeta"><span>${esc(TL[r.t]||'Repas')} · ${esc(r.time||'')}${r.por?' · '+esc(r.por):''}</span><b>${sc.have.length}/${sc.need.length}</b></div>
    <h4>${esc(r.n)}</h4>
    <div class="chips">${r.ing.map(x=>`<span class="chip only ${x[2]?'':sc.have.includes(x)?'have':'miss'}">${esc(x[0])}</span>`).join('')}</div>
    <details><summary>Voir la recette</summary><ol>${(r.steps||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ol></details>
-   ${opts.ai?`<button class="btn sun" data-keep="${opts.ai}">Garder cette recette</button>`:sc.miss.length?`<button class="btn ghost" data-miss="${esc(r.id)}">Ajouter ce qui manque aux courses</button>`:`<span class="rmeta"><b>Tu as tout ce qu'il faut ✓</b></span>`}
+   ${opts.ai?`<button class="btn sun" data-keep="${opts.ai}">Garder cette recette</button>`:''}
    ${r.mine?`<button class="btn ghost" data-delr="${esc(r.id)}">Retirer de mes recettes</button>`:''}
   </article>`;
+}
+function renderPlan(){
+  const PL=(S.planned||[]).map(id=>allRecipes().find(r=>r.id===id)).filter(Boolean);
+  const tot=S.groc.items.reduce((s,i)=>s+(+i.p||0),0);
+  $('#plan').innerHTML=`<div class="grow"><b>${PL.length?PL.length+' recette'+(PL.length>1?'s':'')+' cette semaine':'Aucune recette cochée'}</b><div class="names"></div></div>
+   <span class="kpi" style="padding:8px 14px"><small>Courses</small> <b style="font-size:16px">${eur(tot)} / ${eur(S.groc.budget)}</b></span>
+   <a class="btn sun" href="#courses">Voir mes courses</a>${PL.length?'<button class="btn ghost" id="unplan">Tout décocher</button>':''}`;
+  $('#plan .names').textContent=PL.map(r=>r.n).join(' · ');
+}
+function snapPlan(){return JSON.stringify({g:S.groc.items,p:S.planned||[]})}
+function undoPlan(j){const o=JSON.parse(j);S.groc.items=o.g;S.planned=o.p;commit()}
+function dropRecipe(id){
+  S.planned=(S.planned||[]).filter(x=>x!==id);
+  S.groc.items=S.groc.items.filter(it=>{if(!it.from)return true;it.from=it.from.filter(x=>x!==id);return it.from.length>0||it.done});
+}
+function pick(id){
+  const r=allRecipes().find(x=>x.id===id);if(!r)return;
+  const before=snapPlan();S.planned=S.planned||[];
+  if(S.planned.includes(id)){dropRecipe(id);commit();toast(`« ${r.n} » retirée de ta semaine`,()=>undoPlan(before));return}
+  S.planned.push(id);let n=0;
+  r.ing.filter(x=>!x[2]).forEach(x=>{
+    const re=rx(x[1]),ex=S.groc.items.find(it=>re.test(norm(it.n)));
+    if(ex){if(ex.from&&!ex.from.includes(id))ex.from.push(id);return}
+    if((S.pantry||[]).some(p=>re.test(norm(p))))return;
+    const k=x[3];S.groc.items.push({id:uid(),n:k&&I[k]?I[k][0]:x[0].replace(/\s*\(.*\)$/,''),p:k&&I[k]?I[k][2]:0,done:false,from:[id]});n++;
+  });
+  commit();toast(n?`${n} produit${n>1?'s':''} ajouté${n>1?'s':''} aux courses`:'Tu as déjà tout ce qu\'il faut',()=>undoPlan(before),'Annuler');
 }
 function renderRecipes(){
   $('#pantry').innerHTML=(S.pantry||[]).length?(S.pantry||[]).map((p,i)=>`<span class="chip">${esc(p)}<button data-pdel="${i}" aria-label="Retirer">×</button></span>`).join(''):'<span class="hint" style="margin:0">Rien pour l\'instant.</span>';
   $('#useList').checked=S.useList!==false;
   const P=pantryList();
-  let list=allRecipes().filter(r=>rFilter==='all'||(rFilter==='mine'?r.mine:r.t===rFilter));
+  const PL=S.planned||[];
+  let list=allRecipes().filter(r=>rFilter==='all'||(rFilter==='mine'?r.mine:rFilter==='week'?PL.includes(r.id):r.t===rFilter));
+  renderPlan();
   list=list.map(r=>({r,s:score(r,P)})).sort((a,b)=>(b.s.have.length/(b.s.need.length||1))-(a.s.have.length/(a.s.need.length||1))||a.s.miss.length-b.s.miss.length).map(x=>x.r);
   $('#rList').innerHTML=list.length?list.map(r=>recipeCard(r,P)).join(''):'<p class="hint">Aucune recette ici.</p>';
   document.querySelectorAll('#rFlt button').forEach(b=>b.classList.toggle('on',b.dataset.t===rFilter));
@@ -633,8 +738,8 @@ $('#pAdd').addEventListener('submit',e=>{e.preventDefault();const v=e.target.n.v
 $('#pantry').addEventListener('click',e=>{const b=e.target.closest('[data-pdel]');if(!b)return;const i=+b.dataset.pdel,[x]=S.pantry.splice(i,1);commit();toast(`« ${x} » retiré`,()=>{S.pantry.splice(i,0,x);commit()})});
 $('#useList').addEventListener('change',e=>{S.useList=e.target.checked;commit()});
 document.getElementById('v-recettes').addEventListener('click',e=>{
-  const m=e.target.closest('[data-miss]');
-  if(m){const r=allRecipes().find(x=>x.id===m.dataset.miss);const sc=score(r,pantryList());sc.miss.forEach(x=>S.groc.items.push({id:uid(),n:x[0].replace(/\s*\(.*\)$/,''),p:0,done:false}));commit();toast(`${sc.miss.length} produit${sc.miss.length>1?'s':''} ajouté${sc.miss.length>1?'s':''} aux courses`,()=>{location.hash='courses'},'Voir');return}
+  const pk=e.target.closest('[data-pick]');if(pk){pick(pk.dataset.pick);return}
+  if(e.target.closest('#unplan')){const before=snapPlan();(S.planned||[]).slice().forEach(dropRecipe);commit();toast('Semaine vidée',()=>undoPlan(before));return}
   const k=e.target.closest('[data-keep]');
   if(k){const r=aiRes[+k.dataset.keep-1];if(!r)return;S.myRec=(S.myRec||[]).concat({...r,id:'m'+uid()});aiRes.splice(+k.dataset.keep-1,1);commit();toast('Recette gardée dans « Mes recettes »');return}
   const d=e.target.closest('[data-delr]');
